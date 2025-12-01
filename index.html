@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sacred Talk</title>
+
+<style>
+:root {
+  --bg-page: #0b141a;
+  --bg-chat: #efeae2;
+  --header-bg: #075e54;
+  --footer-bg: #f0f0f0;
+  --bubble-user: #dcf8c6;
+  --bubble-bot: #ffffff;
+  --text-main: #111;
+  --mic-color: #555;
+  --mic-active: #e53935;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  font-family: Arial, sans-serif;
+  background: var(--bg-page);
+}
+
+body {
+  min-height: 100dvh;
+  overflow: hidden;
+}
+
+#app {
+  width: 100vw;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-chat);
+}
+
+/* HEADER */
+.header {
+  height: 65px;
+  background: var(--header-bg);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  color: white;
+  flex-shrink: 0;
+}
+
+.header img {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-right: 10px;
+  border: 2px solid rgba(255,255,255,0.7);
+}
+
+.header .title {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.2;
+}
+
+.header .title .name {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.header .title .status {
+  font-size: 12px;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+/* CHAT AREA */
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.bubble {
+  max-width: 78%;
+  padding: 11px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  box-shadow: 0 1px 1px rgba(0,0,0,0.1);
+  word-wrap: break-word;
+}
+
+.from-bot {
+  background: var(--bubble-bot);
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+}
+
+.from-user {
+  background: var(--bubble-user);
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+}
+
+/* FOOTER */
+.footer {
+  min-height: 70px;
+  background: var(--footer-bg);
+  display: flex;
+  padding: 10px;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #ccc;
+}
+
+.footer input {
+  flex: 1;
+  height: 48px;
+  border-radius: 25px;
+  border: 1px solid #ccc;
+  padding: 0 20px;
+  font-size: 15px;
+  outline: none;
+}
+
+/* Botões do Footer */
+.icon-btn {
+  height: 48px;
+  width: 48px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+  transition: transform 0.1s;
+}
+
+.icon-btn:active {
+  transform: scale(0.95);
+}
+
+#mic-btn {
+  background: #e0e0e0;
+  color: var(--mic-color);
+}
+
+#mic-btn.listening {
+  background: var(--mic-active);
+  color: white;
+  animation: pulse 1.5s infinite;
+}
+
+#send {
+  background: #128c7e;
+  color: white;
+}
+
+/* Typing Animation */
+.typing {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  background: #777;
+  border-radius: 50%;
+  animation: blink 1.4s infinite;
+}
+
+.dot:nth-child(2) { animation-delay: .2s; }
+.dot:nth-child(3) { animation-delay: .4s; }
+
+@keyframes blink {
+  0% { opacity: .2; }
+  50% { opacity: 1; }
+  100% { opacity: .2; }
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+</style>
+</head>
+
+<body>
+<div id="app">
+
+  <div class="header">
+    <img src="https://i.imgur.com/IPbteGB.jpeg" alt="Profile" />
+    <div class="title">
+      <div class="name">Sacred Talk</div>
+      <div class="status">online now</div>
+    </div>
+  </div>
+
+  <div class="messages" id="messages"></div>
+
+  <div class="footer">
+    <input id="input" placeholder="Type a message..." autocomplete="off" />
+    
+    <!-- Botões agrupados à direita -->
+    <button id="mic-btn" class="icon-btn">🎤</button>
+    <button id="send" class="icon-btn">➤</button>
+  </div>
+
+</div>
+
+<audio id="notif">
+  <source src="https://assets.mixkit.co/sfx/download/mixkit-software-interface-back-2575.wav">
+</audio>
+
+<script>
+/* ===========================================
+   CONFIGURAÇÕES
+=========================================== */
+const API_KEY = "AIzaSyCHZ5VJtQMrWxtVO9W7juTtzIATzCtRWzQ"; 
+const MODEL = "gemini-flash-latest";
+const STORAGE_KEY = "sacred_talk_chat_history"; 
+
+/* Elementos */
+const messages = document.getElementById("messages");
+const notif = document.getElementById("notif");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("send");
+const micBtn = document.getElementById("mic-btn");
+
+/* ===========================================
+   LÓGICA DE STORAGE (SALVAR/CARREGAR)
+=========================================== */
+
+function loadHistory() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  
+  if (saved) {
+    const history = JSON.parse(saved);
+    history.forEach(msg => {
+      renderBubble(msg.text, msg.from);
+    });
+  } else {
+    // Mensagem inicial automática se não houver histórico
+    const initialMsg = "Hello! I'm here. How are you feeling today?";
+    addBubble(initialMsg, "bot"); 
+  }
+}
+
+function saveHistory() {
+  const bubbles = document.querySelectorAll(".bubble");
+  const history = [];
+  
+  bubbles.forEach(el => {
+    if (el.id === "typing") return;
+
+    history.push({
+      text: el.innerText,
+      from: el.classList.contains("from-user") ? "user" : "bot"
+    });
+  });
+
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+}
+
+/* ===========================================
+   CHAT CORE
+=========================================== */
+
+function renderBubble(text, from) {
+  const div = document.createElement("div");
+  div.className = "bubble " + (from === "user" ? "from-user" : "from-bot");
+  div.textContent = text;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function addBubble(text, from = "bot") {
+  renderBubble(text, from);
+  saveHistory();
+}
+
+function typingShow() {
+  const div = document.createElement("div");
+  div.id = "typing";
+  div.className = "bubble from-bot";
+  div.innerHTML = `
+    <div class="typing">
+      <div class="dot"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
+    </div>`;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function typingHide() {
+  const t = document.getElementById("typing");
+  if (t) t.remove();
+}
+
+/* ===========================================
+   GEMINI API
+=========================================== */
+async function askGemini(userText) {
+  // Histórico recente para contexto (últimas 6 msgs)
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]").slice(-6);
+  
+  let conversationContext = "";
+  saved.forEach(m => {
+      conversationContext += `${m.from === 'user' ? 'User' : 'Bot'}: ${m.text}\n`;
+  });
+
+  const prompt = `
+  You are a warm Christian companion on WhatsApp.
+  CONTEXT OF CONVERSATION:
+  ${conversationContext}
+  
+  CURRENT USER MESSAGE: "${userText}"
+
+  STYLE RULES:
+  - Keep replies short (1-2 sentences).
+  - Be empathetic, human, and natural.
+  - No robotic lists.
+  - Only English.
+  `;
+
+  const body = {
+    contents: [{ role: "user", parts: [{ text: prompt }] }]
+  };
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }
+    );
+
+    const data = await res.json();
+    if (data.error) return "I'm sorry, I couldn't connect right now.";
+
+    return (
+      data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+      "I'm here with you."
+    );
+
+  } catch (e) {
+    return "Connection error, but I'm still here.";
+  }
+}
+
+async function handleSend() {
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = "";
+  addBubble(text, "user");
+
+  typingShow();
+  const reply = await askGemini(text);
+  typingHide();
+
+  try { notif.play(); } catch(e){}
+  addBubble(reply, "bot");
+}
+
+/* ===========================================
+   MICROFONE (SPEECH TO TEXT)
+=========================================== */
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (SpeechRecognition) {
+  const recognition = new SpeechRecognition();
+  recognition.lang = "en-US";
+  recognition.continuous = false;
+
+  micBtn.onclick = () => {
+    if (micBtn.classList.contains("listening")) {
+      recognition.stop();
+    } else {
+      recognition.start();
+    }
+  };
+
+  recognition.onstart = () => {
+    micBtn.classList.add("listening");
+    input.placeholder = "Listening...";
+  };
+
+  recognition.onend = () => {
+    micBtn.classList.remove("listening");
+    input.placeholder = "Type a message...";
+  };
+
+  recognition.onresult = (event) => {
+    const transcript = event.results[0][0].transcript;
+    input.value = transcript;
+    input.focus();
+  };
+
+} else {
+  micBtn.style.display = "none";
+  console.log("Web Speech API not supported.");
+}
+
+/* ===========================================
+   EVENTS & INIT
+=========================================== */
+sendBtn.onclick = handleSend;
+
+input.onkeydown = (e) => {
+  if (e.key === "Enter") handleSend();
+};
+
+loadHistory();
+
+</script>
+
+</body>
+</html>
